@@ -219,12 +219,6 @@ textarea.field { min-height: 11rem; line-height: 1.6; resize: vertical; border-r
 .weekbars .bar { height: 36px; display: flex; align-items: flex-end; }
 .weekbars i { width: 10px; min-height: 3px; border-radius: 3px; background: var(--color-accent); opacity: 0.3; }
 .weekbars .now { color: var(--color-ink); font-weight: 600; } .weekbars .now i { opacity: 1; }
-/* 돈의 흐름: 수입 하나가 소비 | 저축 | 남은 돈으로 나뉘는 막대 */
-.flow { display: flex; gap: 2px; height: 16px; margin-top: var(--space-sm); border-radius: 5px; overflow: hidden; }
-.flow i { flex: 0 1 auto; min-width: 3px; background: var(--fc); }
-.fc-spend { --fc: var(--color-accent); } .fc-save { --fc: var(--color-saving); } .fc-left { --fc: var(--color-rule); }
-.split.flowkeys { border-top: 0; padding-top: 0; }
-.flowkeys .k::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; background: var(--fc); }
 .prog { width: 112px; height: 8px; border-radius: 4px; background: var(--color-paper-3); overflow: hidden; flex-shrink: 0; margin-bottom: 6px; }
 .prog i { display: block; height: 100%; border-radius: 4px; background: var(--color-saving); transform-origin: left center; }
 .split { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-sm); margin-top: var(--space-sm); padding-top: var(--space-sm); border-top: var(--rule-hair) solid var(--color-rule); }
@@ -750,9 +744,10 @@ function recordForm(f, { submitLabel, onSubmit, onDelete, recurring = false }) {
     const catBtns = shown.map(c => h('button', {
       class: 'cat', 'aria-pressed': String(f.categoryId === c.id),
       onclick: e => {
-        f.categoryId = c.id;
+        // 고른 것을 다시 누르면 선택이 풀림
+        f.categoryId = f.categoryId === c.id ? null : c.id;
         wrap.querySelectorAll('.cat').forEach(b => b.setAttribute('aria-pressed', 'false'));
-        e.currentTarget.setAttribute('aria-pressed', 'true');
+        e.currentTarget.setAttribute('aria-pressed', String(f.categoryId === c.id));
       }
     }, mono(c, true), c.name));
 
@@ -963,7 +958,7 @@ function slideOut({ bd, el, speed }) {
   bd.classList.add('closing');
   bd.inert = true;
   const y = offsetY(el), left = Math.max(1, el.offsetHeight - y);
-  const duration = speed == null ? 450 : speed ? Math.min(400, Math.max(220, 2 * left / speed)) : 400;
+  const duration = speed == null ? 450 : speed ? Math.min(350, Math.max(180, 1.75 * left / speed)) : 350;
   const rise = speed ? Math.min(1, Math.max(0.32, 0.32 * speed * duration / left)) : 0.72;
   bd.animate({ backgroundColor: [getComputedStyle(bd).backgroundColor, 'transparent'] }, { duration, fill: 'forwards' });
   el.animate({ transform: [`translateY(${y}px)`, `translateY(${y + left}px)`] }, { duration, easing: `cubic-bezier(0.32, ${rise}, 0.4, 1)`, fill: 'forwards' });
@@ -1242,15 +1237,6 @@ function viewStats() {
         wk.map((v, i) => h('span', { class: 'wk' + (i === nowWeek ? ' now' : '') }, h('span', { class: 'bar' }, h('i', { style: `height:${Math.max(8, v / wmax * 100)}%` })), `${i + 1}주`)))),
     h('p', { class: 'tnote' }, trend)), () => drillSheet(`${m}월 지출`, 'expense', r => r.type === 'expense'));
 
-  // 돈의 흐름 타일: 수입이 소비 | 저축 | 남은 돈으로 나뉘는 막대. 저축을 꺼내 쓴 달은 꺼낸 돈도 쓸 수 있던 돈으로 봄
-  const parts = [['fc-spend', '소비', s.spend], ['fc-save', '저축', s.saving], ['fc-left', '남은 돈', remain]];
-  const whole = parts.reduce((a, [, , v]) => a + Math.max(0, v), 0);
-  const flowTile = cur.length ? h('div', { class: 'tile' },
-    h('div', { class: 'thead' }, h('span', { class: 'ttl', role: 'heading', 'aria-level': '2' }, '돈의 흐름'), h('span', { class: 'meta' }, s.income ? `수입 ${won(s.income)}원` : '수입 기록 없음')),
-    whole ? h('div', { class: 'flow', 'aria-hidden': 'true' }, parts.filter(([, , v]) => v > 0).map(([c, , v]) => h('i', { class: c, style: `width:${v / whole * 100}%` }))) : null,
-    h('div', { class: 'split flowkeys' }, parts.map(([c, k, v]) => h('div', {}, h('p', { class: 'k ' + c }, k), h('p', { class: 'v' }, (v < 0 ? '−' : '') + won(Math.abs(v)) + '원')))),
-    h('p', { class: 'tnote' }, '남은 돈 = 수입 − 소비 − 저축')) : null;
-
   // 저축 타일: 저축률 + 넣은 돈·꺼낸 돈
   const saveTile = tappable(h('div', { class: 'tile tt-indigo' },
     h('div', { class: 'thead' }, h('span', { class: 'ttl' }, '이번 달 저축'), h('span', { class: 'meta' }, rateNum == null ? '수입 기록 없음' : `저축률 ${rateNum}%`, chev())),
@@ -1259,7 +1245,8 @@ function viewStats() {
       h('div', { class: 'prog', role: 'img', 'aria-label': rateNum == null ? '저축률 계산 불가' : `저축률 ${rateNum}%` }, h('i', { style: `transform:scaleX(${Math.max(0, Math.min(1, (rateNum || 0) / 100))})` }))),
     h('div', { class: 'split' },
       h('div', {}, h('p', { class: 'k' }, '넣은 돈'), h('p', { class: 'v saving' }, won(s.savIn) + '원')),
-      h('div', {}, h('p', { class: 'k' }, '꺼낸 돈'), h('p', { class: 'v' }, (s.savOut ? '−' : '') + won(s.savOut) + '원')))), () => drillSheet(`${m}월 저축`, 'saving', isSaving));
+      h('div', {}, h('p', { class: 'k' }, '꺼낸 돈'), h('p', { class: 'v' }, (s.savOut ? '−' : '') + won(s.savOut) + '원'))),
+    h('p', { class: 'tnote' }, `남은 돈 ${signedWon(remain)} (수입 − 소비 − 저축)`)), () => drillSheet(`${m}월 저축`, 'saving', isSaving));
 
   // 저축 계좌별: 이번 달 순저축 + (표시를 켠 계좌만) 이 달 말까지 넣은 돈 합계
   const monthEnd = UI.month + '-31';
@@ -1313,7 +1300,7 @@ function viewStats() {
 
   return h('section', {},
     monthNav(),
-    flowTile, spendTile, saveTile,
+    spendTile, saveTile,
     h('h2', { class: 'label', style: 'margin-top:var(--space-lg)' }, '자세히'),
     catTile, accTile, cmpTile);
 }
