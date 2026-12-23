@@ -8,13 +8,13 @@
 
 - **수정 요청을 받으면 바로 만들지 않는다.** 요청한 수정과 Claude가 제안하는 수정을 정리해서 이번 버전에 넣을 내용을 사용자와 확정한 다음에 작업한다. 버전 번호가 너무 빨리 커지는 것과 토큰 낭비를 피하려는 규칙이다.
 - 답변은 한국어로, 이유와 근거를 포함한다. 긴 답변 끝에는 빠짐없는 핵심 요약을 붙인다. 아부·과한 칭찬 금지. 계획이나 아이디어에 허점이 있으면 돌려 말하지 말고 지적한 뒤 수정 방향을 제시한다.
-- 화면 디자인 판단이 필요하면 `apple-design` 플러그인(Apple HIG 점검)을 쓴다.
+- 화면 디자인 판단이 필요하면 `apple-design` 스킬(Apple HIG 점검)을 쓴다.
 - **이 저장소는 공개 저장소다.** 사용자의 실제 금액, 계좌 잔액, 소득, 가족 관련 금전 정보를 코드·문서·커밋 메시지·테스트 데이터에 넣지 않는다. 테스트 데이터는 지어낸 값(학식 9,500원 등)만 쓴다.
 
 ## 배포 절차
 
 1. 바뀐 파일을 커밋해서 `main`에 올리면 GitHub Pages가 1~2분 뒤 반영한다.
-2. **`sw.js` 맨 위 `CACHE` 이름의 숫자를 반드시 올린다** (현재 `gagyebu-v10`). 안 올리면 폰에 새 버전이 확실히 반영되지 않는다.
+2. **`sw.js` 맨 위 `CACHE` 이름의 숫자를 반드시 올린다** (현재 `gagyebu-v11`). 안 올리면 폰에 새 버전이 확실히 반영되지 않는다.
 3. 폰에서는 앱을 완전히 껐다 켜기를 두 번 해야 적용된다 (첫 실행에 받고, 다음 실행에 반영).
 4. **저장소 이름·경로를 바꾸지 않는다.** 주소가 바뀌면 모든 사용자의 앱이 새 앱으로 취급되어 기록을 옮겨야 한다.
 5. 처음 열 때 기존 기록을 바꾸는 업데이트(마이그레이션)가 있으면, 올리기 전에 사용자에게 "친구들에게 백업 먼저 하라고 알릴 것"을 안내한다.
@@ -40,13 +40,16 @@
 | `icons/` | 파란 그라데이션 ₩ 아이콘 (180, 192, 512 maskable) |
 | `fonts/` | Pretendard 가변 글꼴 (애플 기기가 아닌 곳에서만 쓰임, OFL) |
 
-`index.html` 주요 함수: `defaultSettings`, `openDB`, `migrateSaving`, `ensureIcons`, `runRecurring`, `sums`, `accountTotal`, `render`, `recordForm`, `viewInput`, `openSheet`, `editRecord`, `drillSheet`, `viewHistory`/`histBody`/`calendar`, `viewStats`, `viewSettings`/`listEditor`/`recurringSheet`/`totalSheet`, `exportBackup`/`importBackup`/`exportCSV`. DOM은 `h(tag, props, ...children)` 도우미로 만든다 (null 자식은 무시됨).
+`index.html` 주요 함수: `defaultSettings`, `openDB`, `migrateSaving`, `ensureIcons`, `runRecurring`, `sums`, `accountTotal`, `render`, `recordForm`, `viewInput`, `openSheet`/`leavePage`(사람이 닫을 때, 변경 확인)/`closePage`(코드가 닫을 때), `keepFocus`, `editRecord`, `drillSheet`, `viewHistory`/`histBody`/`calendar`, `viewStats`, `viewSettings`/`listEditor`/`itemSheet`/`recurringSheet`/`totalSheet`, `exportBackup`/`importBackup`/`exportCSV`. DOM은 `h(tag, props, ...children)` 도우미로 만든다 (null 자식은 무시됨).
 
 ## 디자인 시스템
 
 - 톤: 아이폰 건강 앱. 회색 바탕(`--color-paper`) 위 흰 타일, 큰 제목, 떠 있는 유리 탭 막대(입력·내역·통계·설정).
 - 색: 포인트 파랑 한 가지를 채움·글자·연한 바탕 세 단계로(`--color-accent`, `--color-accent-text`, `--color-accent-soft`). 수입 초록, 저축 남색, 위험 빨강. 카테고리는 색이 아니라 **모양 아이콘**(24px 선 아이콘 30개)으로 구분.
 - 글꼴: 시스템 글꼴 스택(-apple-system, SF Pro, Apple SD Gothic Neo) → Pretendard 대체.
+- 글자 크기: **1rem = 본문 17px**. 아이폰의 글자 크기 설정(Dynamic Type)을 따라 커진다(`base.css`). 글자 크기를 px로 고정하지 않는다. 큰 글자에서는 `index.html` CSS의 `@container` 규칙이 가로 배치를 세로로 쌓는다.
+- 시트는 한 번에 하나만 띄운다. 열린 채로 `openSheet`를 부르면 같은 시트 안에서 다음 화면으로 넘어가고 "‹ 앞 화면" 버튼이 생긴다. 입력이 있는 시트는 `openSheet`에 `dirty` 함수를 넘겨, 저장하지 않고 닫을 때 확인을 받는다.
+- 보이스오버: `render`는 누른 버튼으로 포커스를 돌려준다. 화면 전체에 `aria-live`를 걸지 말고, 알릴 말은 `say()`로 짧게 알린다. 구역 제목은 제목 태그나 `role="heading"`으로 만든다.
 - 대비 4.5:1 이상, 터치 영역 44pt 목표, `prefers-reduced-motion` 존중, 어두운 모드는 시스템 설정을 따름(앱 내 토글 없음).
 
 ## 테스트 방법

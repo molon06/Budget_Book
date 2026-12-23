@@ -1,5 +1,9 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body { overflow-x: clip; }
+/* 1rem = 본문 17px. 아이폰·아이패드에서는 설정의 글자 크기(Dynamic Type)를 따름.
+ * 맥 Safari의 -apple-system-body는 13px이라 iOS에만 있는 속성으로 걸러 냄 */
+html { font-size: 106.25%; }
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
 html { scrollbar-color: var(--color-muted) var(--color-paper); scroll-padding-top: var(--space-3xl); }
 body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.55; -webkit-font-smoothing: antialiased; caret-color: var(--color-accent); }
 ::selection { background: color-mix(in oklab, var(--color-accent) 22%, transparent); color: var(--color-ink); }

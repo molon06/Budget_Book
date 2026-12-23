@@ -10,21 +10,22 @@
 :root {
   color-scheme: light dark;
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
-  /* iOS 글자 크기: 캡션 12, 각주 13, 보조 15, 본문 17, 제목 22, 큰 제목 34, 타일 숫자 30, 금액 48 */
-  --text-xs: 0.75rem; --text-sm: 0.8125rem; --text-sub: 0.9375rem; --text-md: 1.0625rem; --text-lg: 1.375rem; --text-xl: 1.75rem; --text-2xl: 2.125rem; --text-3xl: 2.75rem;
-  --text-display: 2.125rem; --text-tile: 1.875rem; --text-figure: 3rem; --text-tab: 0.6875rem;
+  /* iOS 글자 크기(pt): 탭 11, 캡션 12, 각주 13, 보조 15, 본문 17, 제목 22, 타일 숫자 30, 큰 제목 34, 금액 48.
+   * 1rem = 본문 17pt (base.css의 html). 아이폰 글자 크기 설정을 따라 커지고, 큰 글자는 화면을 넘지 않게 상한을 둠 */
+  --text-xs: 0.7059rem; --text-sm: 0.7647rem; --text-sub: 0.8824rem; --text-md: 1rem; --text-lg: min(1.2941rem, 40px); --text-xl: min(1.6471rem, 44px); --text-2xl: min(2rem, 48px); --text-3xl: min(2.5882rem, 60px);
+  --text-display: min(2rem, 48px); --text-tile: min(1.7647rem, 44px); --text-figure: min(2.8235rem, 64px); --text-tab: min(0.6471rem, 14px);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
-  --container: 35rem;
+  --container: 560px;
   --z-raised: 10; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500;
 
   --color-paper: #F2F2F7;      /* 바탕 */
   --color-paper-2: #FFFFFF;    /* 타일 */
   --color-paper-3: #E9E9EE;    /* 눌림·트랙 */
-  --color-ink: #1C1C1E; --color-ink-2: #3A3A3C; --color-muted: #6C6C70;
+  --color-ink: #1C1C1E; --color-ink-2: #3A3A3C; --color-muted: #6C6C70; --color-placeholder: #636366;
   --color-rule: #D8D8DC; --color-field-edge: #8E8E93;
   /* 포인트 색 한 가지를 세 단계로: 채움(버튼), 글자·아이콘, 연한 바탕 */
-  --color-accent: #0071E3; --color-accent-text: #0068D6; --color-accent-ink: #FFFFFF; --color-accent-soft: #E8F1FD; --color-focus: #0071E3;
+  --color-accent: #0071E3; --color-accent-text: #0062CE; --color-accent-ink: #FFFFFF; --color-accent-soft: #E8F1FD; --color-focus: #0071E3;
   --color-income: #23873D; --color-income-fill: #23873D; --color-income-soft: #E6F4EA; --color-saving: #5856D6; --color-saving-fill: #5856D6; --color-saving-soft: #EEEEFC; --color-danger: #DB3329; --color-error: #DB3329;
   --color-glass: rgb(255 255 255 / 0.74); --color-glass-edge: rgb(0 0 0 / 0.08);
   --color-hud: rgb(28 28 30 / 0.94); --color-hud-ink: #FFFFFF;
@@ -54,7 +55,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --color-paper: #000000; --color-paper-2: #1C1C1E; --color-paper-3: #2C2C2E;
-    --color-ink: #FFFFFF; --color-ink-2: #EBEBF0; --color-muted: #98989D;
+    --color-ink: #FFFFFF; --color-ink-2: #EBEBF0; --color-muted: #98989D; --color-placeholder: #98989D;
     --color-rule: #38383A; --color-field-edge: #7C7C80;
     --color-accent: #0071E3; --color-accent-text: #409CFF; --color-accent-ink: #FFFFFF; --color-accent-soft: #0F2740; --color-focus: #409CFF;
     --color-income: #30D158; --color-income-fill: #23873D; --color-income-soft: #12301B; --color-saving: #8E8CFF; --color-saving-fill: #5856D6; --color-saving-soft: #22224A; --color-danger: #FF453A; --color-error: #FF453A;
@@ -67,4 +68,12 @@
     --tint-4-text: #63E6E2; --tint-5-text: #40C8E0; --tint-6-text: #64D2FF; --tint-7-text: #0A84FF;
     --tint-8-text: #7876EA; --tint-9-text: #BF5AF2; --tint-10-text: #FF375F; --tint-11-text: #98989D;
   }
+}
+
+/* 대비 증가: 흐린 글자와 구분선을 진하게 */
+@media (prefers-contrast: more) {
+  :root { --color-muted: #48484A; --color-placeholder: #48484A; --color-rule: #8E8E93; --color-field-edge: #636366; }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root { --color-muted: #C7C7CC; --color-placeholder: #C7C7CC; --color-rule: #7C7C80; --color-field-edge: #AEAEB2; }
 }
