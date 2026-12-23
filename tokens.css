@@ -15,7 +15,7 @@
   --text-xs: 0.7059rem; --text-sm: 0.7647rem; --text-sub: 0.8824rem; --text-md: 1rem; --text-lg: min(1.2941rem, 40px); --text-xl: min(1.6471rem, 44px); --text-2xl: min(2rem, 48px); --text-3xl: min(2.5882rem, 60px);
   --text-display: min(2rem, 48px); --text-tile: min(1.7647rem, 44px); --text-figure: min(2.8235rem, 64px); --text-tab: min(0.6471rem, 14px);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms; --dur-sheet: 500ms; --dur-sheet-back: 400ms; --ease-sheet: cubic-bezier(0.32, 0.72, 0.4, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms; --dur-sheet: 450ms; --dur-sheet-back: 400ms; --ease-sheet: cubic-bezier(0.32, 0.72, 0.4, 1);
   --container: 560px;
   --z-raised: 10; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500;
 
