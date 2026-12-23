@@ -888,6 +888,7 @@ const changedFrom = f => { const was = JSON.stringify(f); return () => JSON.stri
 function openSheet(title, body, { onClose, dirty } = {}) {
   const page = { title, body, onClose, dirty, opener: lastTap, key: focusKey(lastTap), top: 0 };
   if (!sheet) {
+    document.querySelector('.backdrop.closing')?.remove();
     const head = h('div', { class: 'sheethead' });
     const el = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true' }, head);
     const bd = h('div', { class: 'backdrop', onclick: e => { if (e.target === bd) closeSheet(); } }, el);
@@ -944,12 +945,25 @@ function askDiscard(discard) {
 function closePage(page) {
   const i = sheet ? sheet.pages.indexOf(page) : -1;
   if (i < 0) return;
-  const gone = sheet.pages.splice(i);
-  gone.reverse().forEach(p => { p.body.remove(); p.onClose?.(); });
-  if (sheet.pages.length) showPage();
-  else { sheet.bd.remove(); sheet = null; setBackground(false); }
+  const gone = sheet.pages.splice(i).reverse(), closing = sheet;
+  if (sheet.pages.length) { gone.forEach(p => p.body.remove()); showPage(); }
+  else { sheet = null; setBackground(false); slideOut(closing); }
+  gone.forEach(p => p.onClose?.());
   // 닫은 직후 화면을 다시 그리는 경우가 많아서, 다 그린 다음에 포커스를 돌려줌
   setTimeout(() => returnFocus(page), 0);
+}
+// 닫힌 시트가 지금 있는 자리에서 아래로 내려감. 끌어서 닫으면 손을 뗀 속도(speed, px/ms)를 이어받음
+// 내려가는 동안에도 뒤 화면은 바로 누를 수 있음
+function slideOut({ bd, el, speed = 0 }) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { bd.remove(); return; }
+  bd.classList.add('closing');
+  bd.inert = true;
+  const y = new DOMMatrix(getComputedStyle(el).transform).m42, left = Math.max(1, el.offsetHeight - y);
+  const duration = speed ? Math.min(280, Math.max(140, 2 * left / speed)) : 280;
+  const rise = speed ? Math.min(1, Math.max(0.32, 0.32 * speed * duration / left)) : 0.72;
+  bd.animate({ backgroundColor: [getComputedStyle(bd).backgroundColor, 'transparent'] }, { duration, fill: 'forwards' });
+  el.animate({ transform: [`translateY(${y}px)`, `translateY(${y + left}px)`] }, { duration, easing: `cubic-bezier(0.32, ${rise}, 0.4, 1)`, fill: 'forwards' });
+  setTimeout(() => bd.remove(), duration + 50);
 }
 function returnFocus({ opener, key }) {
   const scope = sheet ? sheet.el : document.getElementById('view');
@@ -959,24 +973,32 @@ function returnFocus({ opener, key }) {
   target?.focus({ preventScroll: true });
 }
 function dragToClose(head, el) {
-  let y0 = null, t0 = 0, dy = 0;
+  let y0 = null, dy = 0, trail = [];
   head.addEventListener('pointerdown', e => {
     if (e.target.closest('button') || !e.isPrimary || e.button) return;
-    y0 = e.clientY; t0 = e.timeStamp; dy = 0;
+    y0 = e.clientY; dy = 0; trail = [[e.timeStamp, e.clientY]];
     head.setPointerCapture(e.pointerId);
     el.style.transition = 'none'; el.style.animation = 'none';
   });
   head.addEventListener('pointermove', e => {
     if (y0 == null) return;
     dy = Math.max(0, e.clientY - y0);
+    trail.push([e.timeStamp, e.clientY]);
     el.style.transform = `translateY(${dy}px)`;
   });
   const end = e => {
     if (y0 == null) return;
     y0 = null;
-    const fast = dy > 60 && dy / Math.max(1, e.timeStamp - t0) > 0.6;
+    // 손을 떼기 직전 0.06초의 속도(px/ms). 아래로 휙 내리면 짧게 끌어도 닫고, 위로 되돌리는 중이면 닫지 않음
+    const recent = trail.filter(([t]) => e.timeStamp - t <= 60), [t1, y1] = recent[0] || [0, 0];
+    const speed = recent.length ? (trail.at(-1)[1] - y1) / Math.max(16, e.timeStamp - t1) : 0;
+    if (e.type === 'pointerup' && ((dy > 24 && speed > 0.5) || (dy > 120 && speed > -0.1))) {
+      sheet.speed = Math.max(0, speed);
+      closeSheet();
+      if (sheet?.el !== el) return;
+      sheet.speed = 0;
+    }
     el.style.transition = 'transform var(--dur-short) var(--ease-out)'; el.style.transform = '';
-    if (e.type === 'pointerup' && (dy > 120 || fast)) closeSheet();
   };
   head.addEventListener('pointerup', end);
   head.addEventListener('pointercancel', end);
@@ -1594,7 +1616,7 @@ document.addEventListener('visibilitychange', async () => {
   let stale = false;
   if (UI.draft && UI.draft.date < today() && !UI.draft.amount) { UI.draft.date = today(); stale = true; }
   const n = await runRecurring();
-  const sheetOpen = !!document.querySelector('.backdrop');
+  const sheetOpen = !!sheet;
   if ((n || stale) && !sheetOpen) render();
   if (n) toast(`반복 거래 ${n}건을 기록했어요`);
 });
