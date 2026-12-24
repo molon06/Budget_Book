@@ -56,6 +56,7 @@ html[data-tap] :is(button, [role="button"]):focus-visible { outline: none; }
 .thead .ttl { font-weight: 700; color: var(--tt, var(--color-ink)); display: flex; align-items: center; gap: 6px; }
 .thead .ttl .ico { width: 18px; height: 18px; border-radius: 5px; font-size: 11px; }
 .thead .meta { color: var(--color-muted); font-size: var(--text-sm); white-space: nowrap; }
+.thead .meta.other { color: var(--color-accent-text); font-weight: 600; }
 .tbody { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-sm); margin-top: var(--space-xs); }
 .fig { font: 700 var(--text-tile)/1 var(--font-display); letter-spacing: -0.01em; white-space: nowrap; }
 .fig small { font-size: var(--text-sub); font-weight: 600; color: var(--color-muted); margin-left: 3px; letter-spacing: 0; }
@@ -183,7 +184,7 @@ textarea.field { min-height: 11rem; line-height: 1.6; resize: vertical; border-r
 .textbtn:active { opacity: 0.6; }
 .textbtn.danger { color: var(--color-danger); }
 
-.note { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-sm); font-size: var(--text-sub); }
+.note { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-xs) var(--space-md); margin-bottom: var(--space-sm); font-size: var(--text-sub); }
 .note p { flex: 1; color: var(--color-ink-2); }
 
 .search { --mag: clamp(16px, 0.9412rem, 36px); position: relative; margin-bottom: var(--space-sm); }
@@ -645,7 +646,7 @@ function render() {
     renderTabbar();
     const v = document.getElementById('view');
     const map = { input: viewInput, history: viewHistory, stats: viewStats, settings: viewSettings };
-    v.replaceChildren(map[UI.tab]());
+    v.replaceChildren(...[updateReady ? updateNote() : null, map[UI.tab]()].filter(Boolean));
   });
 }
 
@@ -683,6 +684,47 @@ function keepFocus(draw) {
   if (key && !el.isConnected) findByKey(key)?.focus({ preventScroll: true });
 }
 function say(msg) { document.getElementById('say').textContent = msg; }
+
+/* ---------- 새 버전 알림 ---------- */
+let updateReady = false;
+function updateNote() {
+  return h('div', { class: 'group note' },
+    h('p', {}, '새 버전이 있어요.'),
+    h('button', { class: 'textbtn', onclick: applyUpdate }, '적용하기'));
+}
+// 다시 열어도 적던 내용이 남도록 잠깐 맡겨 둠 (start에서 꺼내고 바로 지움)
+function applyUpdate() {
+  try { if (UI.draft) sessionStorage.setItem('draft', JSON.stringify(UI.draft)); } catch {}
+  location.reload();
+}
+function takeDraft() {
+  try {
+    const f = JSON.parse(sessionStorage.getItem('draft'));
+    sessionStorage.removeItem('draft');
+    return f;
+  } catch { return null; }
+}
+function watchUpdate() {
+  const sw = navigator.serviceWorker;
+  let had = !!sw.controller; // 처음 설치할 때는 알리지 않음
+  sw.addEventListener('controllerchange', () => {
+    if (!had) { had = true; return; }
+    updateReady = true;
+    // 적는 중이면 화면을 밀지 않고, 다음에 화면을 그릴 때 보여 줌
+    const f = UI.draft;
+    const busy = sheet || document.activeElement?.matches('input, textarea, select') || (UI.tab === 'input' && f && (f.amount || f.memo));
+    if (!busy) { render(); say('새 버전이 있어요'); }
+  });
+  let checked = Date.now();
+  sw.register('sw.js').then(reg => {
+    if (had) reg.update().catch(() => {}); // 브라우저가 알아서 확인할 때까지 기다리지 않고 바로 확인
+    // 앱을 끄지 않고 계속 쓰는 경우: 다시 볼 때 한 시간에 한 번까지만 확인
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || Date.now() - checked < 36e5) return;
+      checked = Date.now(); reg.update().catch(() => {});
+    });
+  }).catch(() => {});
+}
 
 function navbar(title, actions) {
   return h('header', { class: 'navbar' }, h('h1', {}, title), actions ? h('div', { class: 'actions' }, actions) : null);
@@ -771,12 +813,20 @@ function recordForm(f, { submitLabel, onSubmit, onDelete, recurring = false }) {
       }
     }, label));
 
+    const setDate = d => {
+      f.date = d;
+      const isToday = d === today(), m = wrap.querySelector('.amt-tile .meta'), b = wrap.querySelector('.totoday');
+      wrap.querySelector('[name="date"]').value = d;
+      m.textContent = isToday ? '오늘' : dateLabel(d); m.classList.toggle('other', !!b && !isToday);
+      if (b) b.hidden = isToday;
+    };
     const whenRow = recurring
       ? h('label', { class: 'row' }, h('span', { class: 'grow' }, '매월'),
           h('select', { class: 'pill-date', name: 'day', 'aria-label': '매월 날짜', onchange: e => { f.day = Number(e.target.value); } },
             Array.from({ length: 31 }, (_, i) => h('option', { value: i + 1, selected: f.day === i + 1 }, i === 30 ? '31일(말일)' : `${i + 1}일`))))
-      : h('label', { class: 'row' }, h('span', { class: 'grow' }, '날짜'),
-          h('input', { type: 'date', class: 'pill-date', name: 'date', 'aria-label': '날짜', value: f.date, onchange: e => { f.date = e.target.value || today(); const m = wrap.querySelector('.amt-tile .meta'); if (m) m.textContent = f.date === today() ? '오늘' : dateLabel(f.date); } }));
+      : h('div', { class: 'row' }, h('label', { class: 'grow', for: fid + '-date' }, '날짜'),
+          onDelete ? null : h('button', { class: 'textbtn totoday', hidden: f.date === today(), onclick: () => { setDate(today()); say('날짜를 오늘로 바꿨어요'); } }, '오늘로'),
+          h('input', { type: 'date', class: 'pill-date', id: fid + '-date', name: 'date', value: f.date, onchange: e => setDate(e.target.value || today()) }));
 
     wrap.replaceChildren(...[
       h('div', { class: 'seg', role: 'group', 'aria-label': '기록 구분' },
@@ -794,7 +844,7 @@ function recordForm(f, { submitLabel, onSubmit, onDelete, recurring = false }) {
       h('div', { class: 'tile amt-tile' },
         h('div', { class: 'thead' },
           h('span', { class: 'ttl' }, amountTitle(f)),
-          h('span', { class: 'meta' }, recurring ? '매달 자동으로 기록' : (f.date === today() ? '오늘' : dateLabel(f.date)))),
+          h('span', { class: 'meta' + (recurring || onDelete || f.date === today() ? '' : ' other') }, recurring ? '매달 자동으로 기록' : (f.date === today() ? '오늘' : dateLabel(f.date)))),
         h('label', { class: 'amount' }, amountInput, h('span', { class: 'won' }, '원'))),
       h('h2', { class: 'label', id: fid + '-cat' }, f.type === 'saving' ? '저축 계좌' : '카테고리'),
       h('div', { class: 'cats', role: 'group', 'aria-labelledby': fid + '-cat' }, catBtns),
@@ -831,6 +881,7 @@ function backupDue() {
   const ref = S.settings.lastBackup || S.settings.firstUse;
   return (Date.now() - new Date(ref).getTime()) / 864e5 >= 14;
 }
+const isAndroid = /Android/i.test(navigator.userAgent);
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
 function viewInput() {
@@ -838,7 +889,9 @@ function viewInput() {
   const notes = [];
   if (!isStandalone() && !S.settings.installHintDismissed) {
     notes.push(h('div', { class: 'group note' },
-      h('p', {}, 'Safari 공유 버튼에서 "홈 화면에 추가"로 설치해서 써 주세요. Safari 탭과 홈 화면 앱은 기록이 따로 저장돼요.'),
+      h('p', {}, isAndroid
+        ? '크롬 메뉴(⋮)에서 "홈 화면에 추가"로 설치해서 써 주세요. 크롬과 삼성 인터넷은 기록이 따로 저장돼요.'
+        : 'Safari 공유 버튼에서 "홈 화면에 추가"로 설치해서 써 주세요. Safari 탭과 홈 화면 앱은 기록이 따로 저장돼요.'),
       h('button', { class: 'textbtn', onclick: async () => { S.settings.installHintDismissed = true; await saveSettings(); render(); } }, '닫기')));
   }
   if (backupDue()) {
@@ -863,10 +916,12 @@ function viewInput() {
         if (f.type === 'saving') S.settings.lastSavingAccount = f.categoryId;
         else S.settings.lastMethod[f.type] = f.methodId;
         await saveSettings();
-        UI.draft = newDraft(f.type, { methodId: f.methodId });
+        // 지난 날짜로 적었으면 밀린 기록을 이어 적도록 날짜를 유지
+        const past = f.date < today();
+        UI.draft = newDraft(f.type, { methodId: f.methodId, date: past ? f.date : today() });
         if (document.activeElement) document.activeElement.blur();
         render();
-        toast(`${won(rec.amount)}원 저장했어요`);
+        toast(`${past ? dateLabel(rec.date) + '에 ' : ''}${won(rec.amount)}원 저장했어요`);
       }
     })
   );
@@ -1214,10 +1269,18 @@ function viewStats() {
   const cur = monthRecords(UI.month);
   const prevMk = addMonth(UI.month, -1);
   const prev = monthRecords(prevMk);
-  const s = sums(cur), p = sums(prev);
+  const s = sums(cur);
   const remain = s.income - s.spend - s.saving;
   const rateNum = s.income ? Math.round(s.saving / s.income * 100) : null;
   const m = Number(UI.month.slice(5)), pm = Number(prevMk.slice(5));
+
+  // 지난달 비교: 이번 달은 아직 안 끝났으므로 양쪽 다 오늘 날짜까지만. 지난 달이나 말일이면 한 달 전체끼리
+  const [ty, tm, td] = today().split('-').map(Number);
+  const cut = monthKey(today()) === UI.month && td < daysIn(ty, tm) ? td : null;
+  const upTo = recs => cut ? recs.filter(r => Number(r.date.slice(8)) <= cut) : recs;
+  const curCmp = upTo(cur), prevCmp = upTo(prev);
+  const curSpend = sums(curCmp).spend, prevSpend = sums(prevCmp).spend;
+  const prevName = cut ? `지난달 ${cut}일까지` : '지난달';
 
   // 소비 타일: 주별 막대
   const wk = weekTotals(UI.month), wmax = Math.max(1, ...wk);
@@ -1225,9 +1288,9 @@ function viewStats() {
   let trend;
   if (!prev.length) trend = `${pm}월 기록이 없어서 비교할 수 없어요`;
   else {
-    const diff = s.spend - p.spend, pc = pctText(s.spend, p.spend);
-    trend = diff === 0 ? h('span', {}, '지난달과 같아요')
-      : h('span', {}, '지난달보다 ', h('b', { class: diff > 0 ? 'up' : 'down' }, `${pc != null ? Math.abs(pc) + '% ' : ''}${diff > 0 ? '더' : '덜'} 썼어요`));
+    const diff = curSpend - prevSpend, pc = pctText(curSpend, prevSpend);
+    trend = diff === 0 ? h('span', {}, `${prevName}와 같아요`.replace('달와', '달과'))
+      : h('span', {}, `${prevName}보다 `, h('b', { class: diff > 0 ? 'up' : 'down' }, `${pc != null ? Math.abs(pc) + '% ' : ''}${diff > 0 ? '더' : '덜'} 썼어요`));
   }
   const spendTile = tappable(h('div', { class: 'tile tt-pink' },
     h('div', { class: 'thead' }, h('span', { class: 'ttl' }, '이번 달 소비'), h('span', { class: 'meta' }, `${m}월`, chev())),
@@ -1280,21 +1343,21 @@ function viewStats() {
   // 지난달 대비: 카테고리별 증감
   let cmpTile = null;
   if (prev.length) {
-    const pmap = byCategory(prev);
-    const ids = new Set([...cm.keys(), ...pmap.keys()]);
-    const rows = [...ids].map(id => ({ id, c: cm.get(id) || 0, p: pmap.get(id) || 0 }))
+    const cmap = byCategory(curCmp), pmap = byCategory(prevCmp), pAll = byCategory(prev);
+    const ids = new Set([...cmap.keys(), ...pmap.keys()]);
+    const rows = [...ids].map(id => ({ id, c: cmap.get(id) || 0, p: pmap.get(id) || 0 }))
       .sort((a, b) => Math.abs(b.c - b.p) - Math.abs(a.c - a.p))
       .map(({ id, c, p: pv }) => {
         let d, cls = '';
-        if (!pv) { d = '새로 씀'; cls = 'up'; }
+        if (!pv) { d = pAll.get(id) ? '더 씀' : '새로 씀'; cls = 'up'; } // '더 씀': 지난달에는 이 날짜 뒤에 씀
         else { const x = pctText(c, pv); d = (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x) + '%'; cls = x > 0 ? 'up' : x < 0 ? 'down' : ''; }
         return tappable(h('div', { class: 'cmprow' }, mono(cat(id)),
           h('span', { class: 'nm' }, catName(id), h('span', { class: 's' }, `${won(c)}원, 지난달 ${won(pv)}원`)),
           h('span', { class: 'diff ' + cls }, d)),
           () => drillSheet(`${m}월 ${catName(id)}`, 'expense', r => r.type === 'expense' && r.categoryId === id));
       });
-    cmpTile = h('div', { class: 'tile' },
-      h('div', { class: 'thead' }, h('span', { class: 'ttl', role: 'heading', 'aria-level': '2' }, `${pm}월과 비교`), h('span', { class: 'meta' }, `${pm}월 소비 ${won(p.spend)}원`)),
+    if (rows.length) cmpTile = h('div', { class: 'tile' },
+      h('div', { class: 'thead' }, h('span', { class: 'ttl', role: 'heading', 'aria-level': '2' }, cut ? `${pm}월 ${cut}일까지와 비교` : `${pm}월과 비교`), h('span', { class: 'meta' }, `${cut ? '그때' : pm + '월'} 소비 ${won(prevSpend)}원`)),
       h('div', { class: 'catlist' }, rows));
   }
 
@@ -1548,7 +1611,7 @@ async function exportBackup() {
   const ok = await shareOrDownload(`가계부-백업-${stamp()}.json`, JSON.stringify(data), 'application/json');
   if (!ok) return;
   S.settings.lastBackup = new Date().toISOString();
-  await saveSettings(); render(); toast('백업 파일을 만들었어요. iCloud Drive에 저장해 두세요');
+  await saveSettings(); render(); toast(`백업 파일을 만들었어요. ${isAndroid ? '구글 드라이브' : 'iCloud Drive'}에 저장해 두세요`);
 }
 
 async function importBackup(file) {
@@ -1592,6 +1655,7 @@ function exportCSV() {
     const tinted = ensureTints() | ensureIcons();
     if (!kv || tinted || mig.changed) await saveSettings();
     const n = await runRecurring();
+    UI.draft = takeDraft();
     render();
     if (n) toast(`반복 거래 ${n}건을 기록했어요`);
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
@@ -1600,14 +1664,18 @@ function exportCSV() {
       h('strong', {}, '저장소를 열 수 없어요'),
       '개인정보 보호 모드에서는 기록을 저장할 수 없어요. 일반 모드로 열어 주세요. (' + (e?.message || e) + ')'));
   }
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) watchUpdate();
 })();
 
 // 다른 날 다시 열었을 때 날짜·반복 거래 갱신
+// 밀린 기록을 적다가 은행 앱에 잠깐 다녀와도 날짜가 유지되도록, 날이 바뀌었거나 10분 넘게 떠났을 때만 오늘로 되돌림
+let hiddenAt = Date.now();
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || !S.settings) return;
+  if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
+  if (!S.settings) return;
   let stale = false;
-  if (UI.draft && UI.draft.date < today() && !UI.draft.amount) { UI.draft.date = today(); stale = true; }
+  const away = Date.now() - hiddenAt > 6e5 || ymd(new Date(hiddenAt)) !== today();
+  if (away && UI.draft && UI.draft.date < today() && !UI.draft.amount) { UI.draft.date = today(); stale = true; }
   const n = await runRecurring();
   const sheetOpen = !!sheet;
   if ((n || stale) && !sheetOpen) render();
